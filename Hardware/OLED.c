@@ -322,10 +322,7 @@ void OLED_Init(void)
 
 void OLED_ShowFloat(uint8_t Line, uint8_t Column, float Number, uint8_t IntLength, uint8_t FracLength)
 {
-    char buffer[16];
-    
-    // 更安全的方法：使用整数运算来处理浮点数显示
-    // 先将浮点数转换为整数进行精确计算
+   
     int32_t scaled_value;
     
     if (Number < 0) {

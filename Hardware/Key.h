@@ -10,5 +10,7 @@
 
 void Key_Init(void);
 uint8_t Key_GetKey(void);
+/* 实时判断 OK 是否处于按下状态（不带松手触发） */
+uint8_t Key_IsOKPressed(void);
 
 #endif

@@ -23,11 +23,12 @@ static MenuState_t s_state = MENU_MAIN;
 static uint8_t s_cursor = 1;
 static uint32_t s_lastRefresh = 0;
 
-/*
- * “长按OK保存”的简化实现：
- * 由于 Key_GetKey() 是“按下-松手触发一次”，这里用连续多次OK触发模拟长按。
- * 后续想做真正长按，需要做“按下持续检测”的键盘驱动。
- */
+/* ADC 界面长按 OK 保存相关变量 */
+#define ADC_SAVE_LONG_MS   800    /* 长按阈值：800ms */
+
+static uint8_t  s_okPressedLast   = 0;  /* 上一次扫描时 OK 是否按下 */
+static uint32_t s_okPressStartMs  = 0;  /* 本次按下开始的时间戳 */
+static uint8_t  s_savedThisHold   = 0;  /* 本次按住期间是否已经触发过保存 */
 static uint8_t s_okHoldCnt = 0;
 
 /**
@@ -63,60 +64,113 @@ void Menu_ShowMain(void)
 static void show_adc_page(void)
 {
     OLED_Clear();
-    show_comm_flag(1, 1);
-    OLED_ShowString(1, 3, "ADC");
+	OLED_ShowString(2, 1, "POT   val:");
+	OLED_ShowString(3, 1, "NTC   val:");
+	OLED_ShowString(4, 1, "LDR   val:");
+}
 
-    char buf[20];
-    snprintf(buf, sizeof(buf), "POT val:%4d", (int)AD_Value[0]);
-    OLED_ShowString(2, 1, buf);
+static void adc_page_update(void)
+{
+    /* 只更新数值区域 */
+    OLED_ShowNum(2, 11, AD_Value[0], 4);
+    OLED_ShowNum(3, 11, AD_Value[1], 4);
+    OLED_ShowNum(4, 11, AD_Value[2], 4);
 
-    snprintf(buf, sizeof(buf), "NTC val:%4d", (int)AD_Value[1]);
-    OLED_ShowString(3, 1, buf);
-
-    snprintf(buf, sizeof(buf), "LDR val:%4d", (int)AD_Value[2]);
-    OLED_ShowString(4, 1, buf);
+    /* 只更新在线符号，不清屏 */
+    OLED_ShowChar(1, 15, Serial_IsOnline() ? '+' : '-');
 }
 
 static void show_store_page(void)
 {
     OLED_Clear();
-    show_comm_flag(1, 1);
-    OLED_ShowString(1, 3, "Store");
+}
 
+
+static void store_page_update(void)
+{
     StoreRecord_t r;
     uint8_t ok = Store_Read(&r);
 
     if (!ok)
     {
-        OLED_ShowString(2, 1, "No Data");
-        return;
+        /* 没有有效数据：只显示 No Data */
+        OLED_ShowString(2, 1, "No Data     ");
+        OLED_ShowString(3, 1, "            ");
+        OLED_ShowString(4, 1, "            ");
+    }
+    else
+    {
+        OLED_ShowString(2, 1, "POT   val:");
+        OLED_ShowString(3, 1, "NTC   val:");
+        OLED_ShowString(4, 1, "LDR   val:");
+
+        OLED_ShowNum(2, 11, r.pot, 4);
+        OLED_ShowNum(3, 11, r.ntc, 4);
+        OLED_ShowNum(4, 11, r.ldr, 4);
     }
 
-    char buf[20];
-    snprintf(buf, sizeof(buf), "POT val:%4d", (int)r.pot);
-    OLED_ShowString(2, 1, buf);
-
-    snprintf(buf, sizeof(buf), "NTC val:%4d", (int)r.ntc);
-    OLED_ShowString(3, 1, buf);
-
-    snprintf(buf, sizeof(buf), "LDR val:%4d", (int)r.ldr);
-    OLED_ShowString(4, 1, buf);
+    /* 右上角在线标志 */
+    OLED_ShowChar(1, 15, Serial_IsOnline() ? '+' : '-');
 }
+
+
+/**
+ * @brief  ADC 页面中处理“长按 OK 保存当前三路 ADC 到 Flash”
+ *         要求：按住 OK 持续时间 >= ADC_SAVE_LONG_MS 才会触发一次保存
+ */
+static void adc_longpress_task(void)
+{
+    uint8_t pressed = Key_IsOKPressed();       /* 当前 OK 是否按下 */
+    uint32_t now    = TimeBase_Millis();       /* 当前时间戳（ms） */
+
+    if (pressed && !s_okPressedLast)
+    {
+        /* 刚刚按下 OK，记录按下起始时间 */
+        s_okPressStartMs = now;
+        s_savedThisHold  = 0;   /* 本次按住期间尚未保存 */
+    }
+    else if (!pressed && s_okPressedLast)
+    {
+        /* 刚刚松开 OK，下一次按住可以重新触发保存 */
+        s_savedThisHold = 0;
+    }
+
+    if (pressed && !s_savedThisHold)
+    {
+        /* 按住期间且尚未保存过，判断是否超时 */
+        if ((uint32_t)(now - s_okPressStartMs) >= ADC_SAVE_LONG_MS)
+        {
+            s_savedThisHold = 1;    /* 本次按住只保存一次 */
+
+            /* ===== 真正写入 Flash ===== */
+            Store_Write(AD_Value[0], AD_Value[1], AD_Value[2]);
+
+            /* 给个小提示（不要长时间清屏以免闪烁） */
+            OLED_ShowString(1, 2, "SAVE");   // 你愿意可以写 “OK” 或 “DONE”
+        }
+    }
+
+    s_okPressedLast = pressed;
+}
+
 
 static void show_imu_page(void)
 {
     OLED_Clear();
-    show_comm_flag(1, 1);
-    OLED_ShowString(1, 3, "IMU");
 
     OLED_ShowString(2, 1, "Pitch:");
-    OLED_ShowFloat(2, 8, Serial_GetPitch(), 2, 1);
-
     OLED_ShowString(3, 1, "Roll :");
-    OLED_ShowFloat(3, 8, Serial_GetRoll(), 2, 1);
-
     OLED_ShowString(4, 1, "Yaw  :");
+
+}
+
+static void imu_page_update(void)
+{
+    OLED_ShowFloat(2, 8, Serial_GetPitch(), 2, 1);
+    OLED_ShowFloat(3, 8, Serial_GetRoll(), 2, 1);
     OLED_ShowFloat(4, 8, Serial_GetYaw(), 2, 1);
+	
+	OLED_ShowChar(1, 15, Serial_IsOnline() ? '+' : '-');
 }
 
 void Menu_HandleKey(uint8_t key)
@@ -150,36 +204,21 @@ void Menu_HandleKey(uint8_t key)
             Menu_ShowMain();
             return;
         }
-
-        /* ADC页面：多次OK触发“保存” */
-        if (s_state == MENU_ADC && key == KEY_OK)
-        {
-            s_okHoldCnt++;
-            if (s_okHoldCnt >= 8)
-            {
-                s_okHoldCnt = 0;
-
-                Store_Write(AD_Value[0], AD_Value[1], AD_Value[2]);
-
-                OLED_Clear();
-                OLED_ShowString(2, 2, "Store OK");
-                Delay_ms(600);
-
-                show_adc_page();
-            }
-        }
-        else
-        {
-            s_okHoldCnt = 0;
-        }
     }
 }
 
 void Menu_Task(void)
 {
-    /* 100ms刷新节流 */
+    /* 100ms 刷新节流：只控制显示更新频率，不影响长按判定 */
     uint32_t now = TimeBase_Millis();
-    if (now - s_lastRefresh < 100U) return;
+
+    if (s_state == MENU_ADC)
+    {
+        /* 长按 OK 判定建议每次循环都跑，而不是 100ms 才跑一次 */
+        adc_longpress_task();
+    }
+
+    if (now - s_lastRefresh < 200U) return;
     s_lastRefresh = now;
 
     if (s_state == MENU_MAIN)
@@ -189,14 +228,15 @@ void Menu_Task(void)
     }
     else if (s_state == MENU_ADC)
     {
-        show_adc_page();
+        adc_page_update();
     }
     else if (s_state == MENU_STORE)
     {
-        show_store_page();
+        store_page_update();
     }
     else if (s_state == MENU_IMU)
     {
-        show_imu_page();
+        imu_page_update();
     }
 }
+
