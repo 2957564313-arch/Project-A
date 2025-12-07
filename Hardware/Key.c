@@ -1,4 +1,3 @@
-/* Key.c */
 #include "Key.h"
 #include "Delay.h"
 
@@ -23,45 +22,45 @@ void Key_Init(void)
  */
 uint8_t Key_GetKey(void)
 {
-    if (GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_4) == 0) /* UP */
-    {
-        Delay_ms(20);
-        if (GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_4) == 0)
-        {
-            while (GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_4) == 0);
-            Delay_ms(20);
-            return KEY_UP;
-        }
-    }
-
-    if (GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_6) == 0) /* DOWN */
+    if (GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_6) == 0) /* UP */
     {
         Delay_ms(20);
         if (GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_6) == 0)
         {
             while (GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_6) == 0);
             Delay_ms(20);
+            return KEY_UP;
+        }
+    }
+
+    if (GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_4) == 0) /* DOWN */
+    {
+        Delay_ms(20);
+        if (GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_4) == 0)
+        {
+            while (GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_4) == 0);
+            Delay_ms(20);
             return KEY_DOWN;
         }
     }
 
-    if (GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_0) == 0) /* OK */
-    {
-        Delay_ms(20);
-        if (GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_0) == 0)
-        {
-            while (GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_0) == 0);
-            Delay_ms(20);
-            return KEY_OK;
-        }
-    }
-
-    if (GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_2) == 0) /* BACK */
+    if (GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_2) == 0) /* OK */
     {
         Delay_ms(20);
         if (GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_2) == 0)
         {
             while (GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_2) == 0);
+            Delay_ms(20);
+            return KEY_OK;
+        }
+    }
+
+    if (GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_0) == 0) /* BACK */
+    {
+        Delay_ms(20);
+        if (GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_0) == 0)
+        {
+            while (GPIO_ReadInputDataBit(GPIOA, GPIO_Pin_0) == 0);
             Delay_ms(20);
             return KEY_BACK;
         }
