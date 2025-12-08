@@ -11,6 +11,52 @@ static float s_pitch = 0.0f, s_roll = 0.0f, s_yaw = 0.0f;
 /* 最近一次收到包的时间戳（ms） */
 static uint32_t s_lastRxMs = 0;
 
+/* 简单的字符串转浮点，支持格式：
+ *  - "12.3"
+ *  - "-4.5"
+ *  - "+6.7"
+ *  - "89"
+ */
+static float parse_angle_str(const char *s)
+{
+    int sign = 1;
+    long intPart = 0;
+    float fracPart = 0.0f;
+    float base = 0.1f;
+
+    if (*s == '-')
+    {
+        sign = -1;
+        s++;
+    }
+    else if (*s == '+')
+    {
+        s++;
+    }
+
+    /* 整数部分 */
+    while (*s >= '0' && *s <= '9')
+    {
+        intPart = intPart * 10 + (*s - '0');
+        s++;
+    }
+
+    /* 小数部分 */
+    if (*s == '.')
+    {
+        s++;
+        while (*s >= '0' && *s <= '9')
+        {
+            fracPart += (*s - '0') * base;
+            base *= 0.1f;
+            s++;
+        }
+    }
+
+    return (float)sign * ( (float)intPart + fracPart );
+}
+
+
 /**
  * @brief  USART1初始化（PA9 TX, PA10 RX）
  */
@@ -161,23 +207,35 @@ static void parse_packet(char *p)
     /* 收到任何合法包都刷新在线时间 */
     s_lastRxMs = TimeBase_Millis();
 
-    /* 心跳包 */
+    /* 心跳包："H" 或 "h" */
     if (p[0] == 'H' || p[0] == 'h')
     {
         return;
     }
 
-    /* IMU包 */
+    /* IMU 包："IMU,P=...,R=...,Y=..." */
     if (strncmp(p, "IMU", 3) == 0)
     {
         char *P = strstr(p, "P=");
         char *R = strstr(p, "R=");
         char *Y = strstr(p, "Y=");
-        if (P) s_pitch = (float)atof(P + 2);
-        if (R) s_roll  = (float)atof(R + 2);
-        if (Y) s_yaw   = (float)atof(Y + 2);
+
+        if (P)
+        {
+            /* P+2 指向数字字符串起始，例如 "12.3" */
+            s_pitch = parse_angle_str(P + 2);
+        }
+        if (R)
+        {
+            s_roll = parse_angle_str(R + 2);
+        }
+        if (Y)
+        {
+            s_yaw = parse_angle_str(Y + 2);
+        }
     }
 }
+
 
 /**
  * @brief  主循环轮询解析
